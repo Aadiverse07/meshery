@@ -145,13 +145,26 @@ func getPaginationParams(req *http.Request) (page, offset, limit int, search, or
 	return
 }
 
-// Extracts specified boolean query parameters from the request and returns a map of params and their value.
+// extractBoolQueryParams reads the named boolean query parameters from the request
+// and returns a map of each parameter to its value.
+//
+// A parameter that is absent or empty is reported as false, so clients may omit a
+// flag instead of sending flag=false. A parameter that is present but is not a
+// valid boolean (see strconv.ParseBool) is rejected with ErrInvalidBoolQueryParam
+// naming the offending parameter, rather than being silently treated as false.
+// That matters for flags such as dryRun, where false is the unsafe value.
 func extractBoolQueryParams(r *http.Request, params ...string) (map[string]bool, error) {
-	result := make(map[string]bool)
+	query := r.URL.Query()
+	result := make(map[string]bool, len(params))
 	for _, param := range params {
-		val, err := strconv.ParseBool(r.URL.Query().Get(param))
+		raw := query.Get(param)
+		if raw == "" {
+			result[param] = false
+			continue
+		}
+		val, err := strconv.ParseBool(raw)
 		if err != nil {
-			val = false
+			return nil, ErrInvalidBoolQueryParam(param, raw)
 		}
 		result[param] = val
 	}
